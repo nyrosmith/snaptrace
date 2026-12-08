@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>snaptrace – Foto zu Kontur</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6bcb">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+</head>
+<body>
+<header>
+  <h1>snaptrace</h1>
+  <p>Foto eines Teils auf dem Markerblatt → maßstabsgetreue Kontur als SVG, DXF oder FreeCAD-Skizze. Alles läuft lokal im Browser, nichts wird hochgeladen.</p>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card" id="cardSheet">
+      <h2><span class="step">1</span>Markerblatt</h2>
+      <div class="row">
+        <select id="sheetFormat" aria-label="Blattformat">
+          <option value="a5">A5</option>
+          <option value="a4" selected>A4</option>
+          <option value="a3">A3</option>
+          <option value="letter">US Letter</option>
+        </select>
+        <button id="btnSheet">PDF speichern</button>
+      </div>
+      <p class="hint">Mit 100 % (Originalgröße) drucken und das Prüfmaß auf dem Blatt nachmessen. Weicht es ab, den gemessenen Wert eintragen.</p>
+      <label class="field">
+        <span>Gemessenes Prüfmaß (mm)<small id="checkHint">Leer = Druck exakt</small></span>
+        <input id="optCheck" type="number" min="50" max="500" step="0.1" placeholder="" inputmode="decimal">
+      </label>
+    </section>
+
+    <section class="card" id="cardPhoto">
+      <h2><span class="step">2</span>Foto</h2>
+      <div class="drop" id="drop">
+        <div class="row center">
+          <label class="btn primary" for="file" id="lblFile">Foto wählen</label>
+          <button id="btnCamera" class="hidden" title="Live-Kamera mit Markerprüfung">Kamera</button>
+        </div>
+        <input id="file" type="file" accept="image/*" multiple>
+        <div class="dragtext">oder hierher ziehen</div>
+      </div>
+      <div id="views" class="views hidden">
+        <div id="viewList" class="viewlist"></div>
+        <div class="addviews">
+          <label class="btn addview" for="fileAdd" title="Weiteres Foto desselben Teils aus einer anderen Richtung">+ Foto</label>
+          <button id="btnCameraAdd" class="addview hidden" title="Weitere Fotos desselben Teils mit der Live-Kamera">+ Kamera</button>
+        </div>
+        <input id="fileAdd" type="file" accept="image/*" multiple>
+        <div id="viewCount" class="hint"></div>
+      </div>
+      <p class="hint" id="photoHint">Objekt in den gestrichelten Bereich legen, alle 8 Marker im Bild, gleichmäßiges Licht ohne harte Schatten. Flache Teile: ein Foto senkrecht von oben. Dicke Teile: 3–5 Fotos rundum schräg, ohne das Teil zu bewegen.</p>
+      <div id="loadState" class="status"></div>
+      <div id="loadBar" class="loading-bar hidden"></div>
+      <div id="msgs" class="msgs"></div>
+    </section>
+
+    <section class="card" id="cardSettings">
+      <h2><span class="step">3</span>Einstellungen</h2>
+      <label class="field">
+        <span>Dicke Teile<small>Korrektur der Perspektive</small></span>
+        <select id="optThick">
+          <option value="none">Keine</option>
+          <option value="auto">Aus mehreren Fotos</option>
+          <option value="known">Bekanntes Maß</option>
+          <option value="height">Höhe angeben</option>
+        </select>
+      </label>
+      <p class="hint sub hidden" id="autoHint"></p>
+      <div id="thickKnown" class="sub hidden">
+        <div class="row">
+          <button id="btnPick" disabled>Maß im Bild setzen</button>
+          <input id="optKnown" type="number" min="1" max="1000" step="0.01" placeholder="Länge" inputmode="decimal" aria-label="Bekannte Länge in mm"> mm
+        </div>
+        <p class="hint" id="knownHint">Zwei Punkte auf die Enden eines bekannten Maßes setzen (Kontur oder sichtbare Oberkante) und die echte Länge eintragen.</p>
+      </div>
+      <label class="field sub hidden" id="thickHeight">
+        <span>Objekthöhe (mm)</span>
+        <input id="optHeight" type="number" min="0" max="200" step="0.5" value="0" inputmode="decimal">
+      </label>
+      <label class="field">
+        <span>Versatz (mm)<small>+ vergrößert, − verkleinert die Kontur</small></span>
+        <input id="optOffset" type="number" min="-20" max="20" step="0.1" value="0" inputmode="decimal">
+      </label>
+      <label class="field">
+        <span>Kreise und Bögen erkennen<small>Sonst Polylinie aus Geradenstücken</small></span>
+        <input id="optFit" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Normmaße einrasten<small>Kanten auf 0°/90°/45°, Bohrungen auf Normdurchmesser</small></span>
+        <input id="optSnap" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Ausrichten<small>Längste Kante waagrecht im Export</small></span>
+        <input id="optAlign" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Löcher übernehmen</span>
+        <input id="optHoles" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Kantenschwelle <span id="thrVal"></span><small>Niedriger = Kontur weiter außen</small></span>
+        <input id="optThreshold" type="range" min="25" max="75" step="1" value="50">
+      </label>
+      <details>
+        <summary>Erweitert</summary>
+        <label class="field">
+          <span>Formtoleranz (mm)<small>Max. Abweichung für Geraden, Bögen, Kreise</small></span>
+          <input id="optFitTol" type="number" min="0.02" max="1" step="0.01" value="0.1" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Vereinfachung (mm)<small>Ausdünnen, wo keine Form passt</small></span>
+          <input id="optSimplify" type="number" min="0" max="2" step="0.01" value="0.05" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Mindestgröße (mm²)<small>Kleinere Flecken werden ignoriert</small></span>
+          <input id="optMinArea" type="number" min="1" max="5000" step="1" value="30" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Brennweite KB (mm)<small id="focalHint">Leer = aus Foto bzw. 26 mm</small></span>
+          <input id="optFocal" type="number" min="10" max="200" step="1" placeholder="" inputmode="decimal">
+        </label>
+      </details>
+    </section>
+
+    <section class="card" id="cardBody">
+      <h2><span class="step">4</span>FreeCAD-Modell</h2>
+      <label class="field">
+        <span>Körper<small>Zusätzlich zur Skizze</small></span>
+        <select id="optBody">
+          <option value="none">Nur Skizze</option>
+          <option value="extrude">Extrusion</option>
+          <option value="side">Mit Seitenansicht</option>
+          <option value="turned">Drehteil</option>
+        </select>
+      </label>
+      <div id="bodyExtrude" class="sub hidden">
+        <label class="field"><span>Höhe (mm)<small id="bodyHeightHint">Leer = aus der Dickenkorrektur</small></span>
+          <input id="optBodyHeight" type="number" min="0.1" max="500" step="0.1" inputmode="decimal"></label>
+      </div>
+      <div id="bodySide" class="sub hidden">
+        <p class="hint">Teil um seine Längsachse auf die Seite kippen, sodass das linke Ende links bleibt, und auf dem Markerblatt fotografieren.</p>
+        <div class="row">
+          <label class="btn" for="fileSide">Seitenansicht wählen</label>
+          <input id="fileSide" type="file" accept="image/*" multiple>
+          <span class="sp"></span>
+          <button id="sideFlipX" title="Seitenansicht links/rechts spiegeln" aria-label="Links/rechts spiegeln">⇆</button>
+          <button id="sideFlipZ" title="Seitenansicht oben/unten spiegeln" aria-label="Oben/unten spiegeln">⇅</button>
+        </div>
+        <div id="sideList" class="viewlist side"></div>
+      </div>
+      <div id="bodyTurned" class="sub hidden">
+        <p class="hint">Drehteil (Welle, Buchse, Knopf) liegend auf dem Markerblatt fotografieren. Bohrungen entlang der Achse sind im Foto nicht sichtbar und müssen in FreeCAD ergänzt werden.</p>
+      </div>
+      <canvas id="bodyPreview" class="preview hidden" aria-label="Vorschau Ansichten"></canvas>
+      <p class="hint" id="bodyHint"></p>
+      <label class="field">
+        <span>Maße in der Skizze<small>Vollständig bestimmt, gerundet</small></span>
+        <input id="optDims" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Foto als Hintergrund<small>Entzerrtes Foto unter der Skizze</small></span>
+        <input id="optImage" type="checkbox" checked>
+      </label>
+      <label class="field">
+        <span>Aufnahme erzeugen<small>Block mit Tasche, in die das Teil passt</small></span>
+        <input id="optRecept" type="checkbox">
+      </label>
+      <div id="receptOpts" class="sub hidden">
+        <label class="field"><span>Spiel (mm)</span><input id="optClearance" type="number" min="0" max="5" step="0.05" value="0.3" inputmode="decimal"></label>
+        <label class="field"><span>Wand (mm)</span><input id="optWall" type="number" min="0.5" max="50" step="0.5" value="5" inputmode="decimal"></label>
+        <label class="field"><span>Boden (mm)</span><input id="optFloor" type="number" min="0.5" max="50" step="0.5" value="3" inputmode="decimal"></label>
+        <label class="field"><span>Tiefe (mm)<small>Leer = Höhe des Teils</small></span><input id="optDepth" type="number" min="0.5" max="200" step="0.5" inputmode="decimal"></label>
+      </div>
+      <p class="hint hidden" id="recomputeHint">In FreeCAD nach dem Öffnen einmal neu berechnen (Strg+R), dann erscheinen die Körper.</p>
+    </section>
+
+  </div>
+
+  <div class="col">
+    <div class="viewer">
+      <div class="viewer-bar">
+        <div class="seg" role="group" aria-label="Ansicht">
+          <button id="vRect" aria-pressed="true">Entzerrt</button>
+          <button id="vPhoto" aria-pressed="false">Foto</button>
+        </div>
+        <span class="sp"></span>
+        <button id="btnEdit" class="tool" title="Kontur bearbeiten: Übergänge ziehen, Elemente umwandeln oder löschen" aria-label="Bearbeiten" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="lbl">Bearbeiten</span></button>
+        <button id="btnMeasure" class="tool" title="Abstände messen, Lochmitten rasten ein" aria-label="Messen" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 15l12-12 6 6-12 12z M7 11l2 2 M10 8l2 2 M13 5l2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="lbl">Messen</span></button>
+        <button id="zOut" title="Verkleinern (−)" aria-label="Verkleinern">−</button>
+        <button id="zIn" title="Vergrößern (+)" aria-label="Vergrößern">+</button>
+        <button id="zFit" class="tool" title="Einpassen (0 oder Doppelklick)" aria-label="Einpassen"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="lbl">Einpassen</span></button>
+      </div>
+      <div id="stage">
+        <canvas id="view"></canvas>
+        <div id="pickbar" class="pickbar hidden">
+          <span id="pickText"></span>
+          <span id="pickLenWrap" class="hidden"><input id="pickLen" type="number" min="1" max="1000" step="0.01" placeholder="Länge" inputmode="decimal" aria-label="Echte Länge in mm"> mm</span>
+          <button id="pickCancel">Abbrechen</button>
+        </div>
+        <div id="editbar" class="pickbar hidden">
+          <span id="editText">Punkt ziehen oder Element antippen</span>
+          <button id="editConvert" class="hidden">Als Bogen</button>
+          <button id="editDelete" class="hidden">Löschen</button>
+          <button id="editUndo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
+          <button id="editRedo" title="Wiederholen (Strg+Y)" aria-label="Wiederholen">↷</button>
+          <button id="editDone">Fertig</button>
+        </div>
+        <div id="measurebar" class="pickbar hidden">
+          <span id="measureText">Zwei Punkte antippen. Lochmitten rasten ein.</span>
+          <button id="measureClear">Löschen</button>
+          <button id="measureDone">Fertig</button>
+        </div>
+        <div class="empty" id="empty">
+          <div>
+            <strong>So geht's</strong>
+            <ol>
+              <li>Markerblatt mit 100 % drucken</li>
+              <li>Teil in den gestrichelten Bereich legen</li>
+              <li>Von oben fotografieren, alle 8 Marker im Bild</li>
+              <li>Foto wählen, hierher ziehen oder einfügen (Strg+V)</li>
+            </ol>
+            <small>Zoomen mit Mausrad oder zwei Fingern, Ziehen verschiebt.</small>
+          </div>
+        </div>
+        <div id="viewNote" class="viewnote hidden"><button id="vPrev" aria-label="Vorheriges Foto">‹</button><span id="viewNoteText"></span><button id="vNext" aria-label="Nächstes Foto">›</button></div>
+        <div id="computing" class="computing hidden" role="status"><span class="spinner"></span>Berechne …</div>
+        <div id="busy" class="busy hidden"><span class="spinner"></span><span id="busyText">Verarbeite …</span></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--outline)"></i>Kontur</span>
+        <span id="legHole" class="hidden"><i style="background:var(--hole)"></i>Loch</span>
+        <span id="legWeak" class="hidden"><i style="background:#ffd60a"></i>Unsichere Kante</span>
+        <span id="legMeasure" class="hidden"><i style="background:var(--measure)"></i>Messung</span>
+        <span id="legendMarkers" class="hidden"><i style="background:#30d158"></i>Erkannte Marker</span>
+      </div>
+    </div>
+
+    <section class="card" id="cardResult">
+      <h2>Ergebnis</h2>
+      <table id="objTable">
+        <thead><tr><th>Export</th><th class="num">Länge</th><th class="num">Breite</th><th class="num colH hidden">Höhe</th><th class="num">Fläche</th><th class="num">Löcher</th></tr></thead>
+        <tbody><tr><td colspan="5" class="hint">–</td></tr></tbody>
+      </table>
+      <p class="hint" id="sizeHint">Maße in mm, Fläche in cm². Länge × Breite = kleinstes umschließendes Rechteck.</p>
+      <p class="hint" id="heightHint">Ohne Dickenkorrektur: Bei Teilen, die dicker als 1–2 mm sind, unter „Dicke Teile“ ein bekanntes Maß setzen, sonst wird die Kontur durch die Perspektive zu groß.</p>
+      <details>
+        <summary>Messdetails</summary>
+        <dl class="facts" id="facts"></dl>
+      </details>
+    </section>
+
+    <section class="card" id="cardExport">
+      <h2><span class="step">5</span>Export</h2>
+      <div class="row">
+        <button id="btnSvg" disabled>SVG</button>
+        <button id="btnDxf" disabled>DXF</button>
+        <button id="btnFcstd" disabled>FreeCAD</button>
+        <button id="btnPdf" disabled title="Zeichnung im Maßstab 1:1 zum Auflegen des Teils">PDF 1:1</button>
+        <button id="btnZip" disabled>Alles als ZIP</button>
+      </div>
+      <p class="hint">Nur die angehakten Objekte. Koordinaten in mm; DXF und FreeCAD mit Y nach oben, Ursprung links unten an der Kontur. „PDF 1:1“ ausdrucken und das Teil zur Kontrolle auflegen.</p>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<div id="camera" class="camera hidden" role="dialog" aria-label="Kamera">
+  <video id="camVideo" playsinline muted></video>
+  <canvas id="camOverlay"></canvas>
+  <div class="camtop"><span id="camStatus">Kamera wird gestartet …</span></div>
+  <div class="cambar">
+    <span id="camCount" class="camcount"></span>
+    <button id="camShot" class="shutter" aria-label="Foto aufnehmen" disabled></button>
+    <button id="camClose">Fertig</button>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

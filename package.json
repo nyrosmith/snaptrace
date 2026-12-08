@@ -1,0 +1,26 @@
+{
+  "name": "snaptrace",
+  "version": "1.0.0",
+  "description": "Turns a photo of a part on a printed marker sheet into a to-scale contour (SVG, DXF, FreeCAD, PDF); runs in the browser",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "check": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "clipper-lib": "^6.4.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  }
+}

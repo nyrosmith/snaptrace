@@ -1,0 +1,15 @@
+{
+  "name": "snaptrace – Foto zu Kontur",
+  "short_name": "snaptrace",
+  "description": "Foto eines Teils auf dem Markerblatt → maßstabsgetreue Kontur als SVG, DXF oder FreeCAD-Modell.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f6f4",
+  "theme_color": "#0b6bcb",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
